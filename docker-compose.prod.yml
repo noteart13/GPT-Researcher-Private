@@ -1,0 +1,44 @@
+services:
+  gpt-researcher:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        WORKERS: 1
+    image: gpt-researcher-backend:prod
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8000
+      WORKERS: 1
+      LOGGING_LEVEL: INFO
+      REPORT_STORE_PATH: /usr/src/app/data/reports.json
+      MAX_SCRAPER_WORKERS: ${MAX_SCRAPER_WORKERS:-4}
+      IMAGE_GENERATION_ENABLED: ${IMAGE_GENERATION_ENABLED:-false}
+    volumes:
+      - ./my-docs:/usr/src/app/my-docs:rw
+      - ./outputs:/usr/src/app/outputs:rw
+      - ./logs:/usr/src/app/logs:rw
+      - ./data:/usr/src/app/data:rw
+    restart: unless-stopped
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - gpt-researcher
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

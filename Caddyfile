@@ -1,0 +1,4 @@
+mongoatlasfts.io.vn {
+	encode zstd gzip
+	reverse_proxy gpt-researcher:8000
+}

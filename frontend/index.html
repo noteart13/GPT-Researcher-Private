@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <title>AI Home Group — Property Research</title>
+    <meta name="description" content="AI-powered Property Reports for buyers, investors, and analysts — real-time market insights, comparable sales, suburb trends.">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="utf-8">
+    <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <link rel="icon" href="./static/favicon.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="/site/styles.css?v=ai-home-20260517-restructure-2" />
+    <link rel="stylesheet" href="/site/ai-home.css?v=ai-home-20260517-restructure-2" />
+    <style>
+        /* Report output typography normalization (kept from original) */
+        #reportContainer,
+        #reportContainer h1, #reportContainer h2, #reportContainer h3,
+        #reportContainer h4, #reportContainer p, #reportContainer li,
+        #reportContainer th, #reportContainer td {
+            font-family: "Segoe UI", Arial, sans-serif !important;
+            letter-spacing: 0 !important;
+            word-spacing: normal !important;
+            word-kerning: normal;
+            text-rendering: optimizeLegibility;
+        }
+        #reportContainer .report-table-wrapper { width: 100%; overflow-x: auto; margin: 1em 0; }
+        #reportContainer .report-table-wrapper table { display: table; margin: 0; min-width: 680px; }
+    </style>
+</head>
+
+<body>
+    <!-- Loading overlay (used by scripts.js) -->
+    <div id="loadingOverlay" class="loading-overlay loading-hidden"></div>
+
+    <!-- Top-right nav: Status + History -->
+    <nav class="ahg-topnav">
+        <button type="button" id="websocketPanelOpenBtn" class="ahg-topnav-btn" title="WebSocket status">
+            <i class="fas fa-network-wired"></i>
+            <span>Status</span>
+        </button>
+        <button type="button" id="historyPanelOpenBtn" class="ahg-topnav-btn" title="Research history">
+            <i class="fas fa-history"></i>
+            <span>History</span>
+        </button>
+    </nav>
+
+    <!-- WebSocket Status Panel (slide-in) -->
+    <aside class="websocket-panel" id="websocketPanel" aria-hidden="true">
+        <div class="websocket-panel-header">
+            <h3><i class="fas fa-plug"></i> Connection Status</h3>
+            <div class="websocket-panel-actions">
+                <button type="button" id="websocketPanelToggle" class="websocket-action-btn" title="Close panel">
+                    <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+        <div class="websocket-status">
+            <div class="status-item"><span class="status-label">Connection:</span><span class="status-value" id="connectionStatus">Disconnected</span><span class="status-indicator" id="connectionIndicator"></span></div>
+            <div class="status-item"><span class="status-label">Research:</span><span class="status-value" id="researchStatus">Inactive</span></div>
+            <div class="status-item"><span class="status-label">Connected for:</span><span class="status-value" id="connectionDuration">-</span></div>
+            <div class="status-item"><span class="status-label">Last activity:</span><span class="status-value" id="lastActivity">-</span></div>
+            <div class="status-item"><span class="status-label">ReadyState:</span><span class="status-value" id="readyState">-</span></div>
+            <div class="status-divider"></div>
+            <div class="status-item"><span class="status-label">Connection attempts:</span><span class="status-value" id="connectionAttempts">0</span></div>
+            <div class="status-item"><span class="status-label">Messages received:</span><span class="status-value" id="messagesReceived">0</span></div>
+            <div class="status-divider"></div>
+            <div class="status-item"><span class="status-label">Current task:</span><span class="status-value" id="currentTask">-</span></div>
+        </div>
+    </aside>
+
+    <!-- HERO -->
+    <section class="ahg-hero">
+        <div class="ahg-hero-inner">
+            <p class="ahg-hero-kicker">AI Home Group · Property Intelligence</p>
+            <h1 class="ahg-hero-title">
+                Stop Spending Hours<br>
+                <span class="ahg-hero-gradient">Researching Properties.</span>
+            </h1>
+            <p class="ahg-hero-sub">
+                Get AI-powered Property Reports with real-time market insights, comparable sales,
+                suburb trends, rental estimates, and hidden investment opportunities — all
+                delivered in minutes.
+            </p>
+            <div class="ahg-hero-cta-row">
+                <button type="button" id="heroCta" class="ahg-cta">
+                    Start Researching
+                </button>
+                <a href="#templates" class="ahg-cta-ghost">
+                    <i class="fas fa-th-large"></i> Browse templates
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- AI Assistant quick bar -->
+    <section class="ahg-section ahg-assistant">
+        <div class="ahg-container">
+            <div class="ahg-section-head">
+                <h2>AI Report Assistant</h2>
+                <p>Describe what you want to research in plain English. We&apos;ll handle the rest.</p>
+            </div>
+            <div class="ahg-assistant-row">
+                <input id="reportAssistantInput" type="text"
+                       placeholder="Ask the AI to generate a report…"
+                       autocomplete="on">
+                <button type="button" id="assistantGenerateBtn" class="ahg-icon-btn" title="Generate custom AI report">
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </div>
+            <div class="ahg-assistant-examples">
+                <button type="button" class="report-template-btn ahg-chip" data-report-type="suburb_overview_report" data-template-task="Generate a suburb overview report for Parramatta, NSW. Include demographics, infrastructure, property market, rental market, risk constraints, and forecast outlook.">
+                    <i class="fas fa-location-dot"></i> Parramatta suburb report
+                </button>
+                <button type="button" class="report-template-btn ahg-chip" data-report-type="development_feasibility_report" data-template-task="Generate a development feasibility report for 45 Newton Road. Include planning controls, development scenarios, cost and revenue assumptions, and key risks.">
+                    <i class="fas fa-building"></i> 45 Newton Road feasibility
+                </button>
+                <button type="button" class="report-template-btn ahg-chip" data-report-type="portfolio_performance_report" data-template-task="Generate a portfolio performance review for Q2 2026. Include returns, income, risk, concentration, benchmarks, and recommended actions.">
+                    <i class="fas fa-chart-pie"></i> Q2 2026 portfolio review
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Research form (main, always visible after hero) -->
+    <section class="ahg-section" id="form">
+        <div class="ahg-container">
+            <div class="ahg-section-head">
+                <h2>Configure Your Research</h2>
+                <p>Pick a report type, tone, and source. The AI takes it from here.</p>
+            </div>
+
+            <form method="POST" class="ahg-form" id="researchForm">
+                <div class="ahg-form-grid">
+                    <div class="ahg-field ahg-field-wide">
+                        <label for="task">Research task</label>
+                        <textarea id="task" name="task" required
+                                  placeholder="Describe the property, suburb, market or question…"
+                                  autocomplete="on"></textarea>
+                        <input type="radio" name="agent" id="autoAgent" value="Auto Agent" checked hidden>
+                    </div>
+                    <div class="ahg-field">
+                        <label for="report_type">Report type</label>
+                        <select name="report_type" id="report_type" required>
+                            <optgroup label="Property Reports">
+                                <option value="property_intelligence_report">Property Intelligence Report</option>
+                                <option value="development_feasibility_report">Development Feasibility Report</option>
+                                <option value="property_risk_assessment">Property Risk Assessment</option>
+                            </optgroup>
+                            <optgroup label="Suburb Reports">
+                                <option value="suburb_overview_report">Suburb Overview Report</option>
+                            </optgroup>
+                            <optgroup label="Market Reports">
+                                <option value="regional_market_analysis">Regional Market Analysis</option>
+                                <option value="capital_city_market_report">Capital City Market Report</option>
+                                <option value="growth_corridor_report">Growth Corridor Report</option>
+                                <option value="infrastructure_impact_report">Infrastructure Impact Report</option>
+                            </optgroup>
+                            <optgroup label="Portfolio Reports">
+                                <option value="portfolio_performance_report">Portfolio Performance Report</option>
+                                <option value="fund_performance_report">Fund Performance Report</option>
+                                <option value="asset_allocation_report">Asset Allocation Report</option>
+                                <option value="risk_exposure_report">Risk Exposure Report</option>
+                            </optgroup>
+                            <optgroup label="General Research">
+                                <option value="research_report">Summary — short &amp; fast (~2 min)</option>
+                                <option value="detailed_report">Detailed — in depth (~5 min)</option>
+                                <option value="resource_report">Resource Report</option>
+                                <option value="deep">Deep Research</option>
+                                <option value="custom_report">Custom Report (AI powered)</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div class="ahg-field">
+                        <label for="tone">Tone</label>
+                        <select name="tone" id="tone" required>
+                            <option value="Objective">Objective</option>
+                            <option value="Formal">Formal</option>
+                            <option value="Analytical">Analytical</option>
+                            <option value="Persuasive">Persuasive</option>
+                            <option value="Informative">Informative</option>
+                            <option value="Explanatory">Explanatory</option>
+                            <option value="Descriptive">Descriptive</option>
+                            <option value="Critical">Critical</option>
+                            <option value="Comparative">Comparative</option>
+                            <option value="Speculative">Speculative</option>
+                            <option value="Reflective">Reflective</option>
+                            <option value="Narrative">Narrative</option>
+                            <option value="Humorous">Humorous</option>
+                            <option value="Optimistic">Optimistic</option>
+                            <option value="Pessimistic">Pessimistic</option>
+                        </select>
+                    </div>
+                    <div class="ahg-field">
+                        <label for="report_source">Source</label>
+                        <select name="report_source" id="report_source" required>
+                            <option value="web">The Web</option>
+                            <option value="local">My Documents (./my-docs-repo)</option>
+                            <option value="hybrid">Hybrid</option>
+                            <option value="azure">Azure storage</option>
+                        </select>
+                        <small>For local source, place files in <code>DOC_PATH</code> (default <code>./my-docs-repo</code>).</small>
+                    </div>
+                </div>
+
+                <!-- Templates accordion -->
+                <details class="ahg-accordion" id="templates">
+                    <summary>
+                        <span><i class="fas fa-th-large"></i> Report templates</span>
+                        <small>One-click report starters</small>
+                    </summary>
+                    <div class="ahg-accordion-body">
+                        <div class="ahg-template-grid">
+                            <button type="button" class="report-template-btn ahg-template-card" data-report-type="property_intelligence_report" data-template-task="Generate a Property Intelligence Report for 45 Newton Road. Include valuation signals, comparable sales and listings, ownership and transaction history, site attributes, development potential, data gaps, and recommended diligence steps.">
+                                <i class="fas fa-house-chimney"></i>
+                                <strong>Property Intelligence</strong>
+                                <small>Valuation, comparables, ownership, site potential.</small>
+                            </button>
+                            <button type="button" class="report-template-btn ahg-template-card" data-report-type="development_feasibility_report" data-template-task="Generate a Development Feasibility Report for 45 Newton Road. Include planning context, permissible uses, development controls, feasibility scenarios, revenue assumptions, cost assumptions, sensitivities, and residual risks.">
+                                <i class="fas fa-compass-drafting"></i>
+                                <strong>Development Feasibility</strong>
+                                <small>Planning, scenarios, costs, residual risk.</small>
+                            </button>
+                            <button type="button" class="report-template-btn ahg-template-card" data-report-type="property_risk_assessment" data-template-task="Generate a Property Risk Assessment for 45 Newton Road. Include planning and regulatory risk, environmental and climate risk, market and liquidity risk, title constraints, delivery risk, and a mitigation plan.">
+                                <i class="fas fa-shield-halved"></i>
+                                <strong>Property Risk</strong>
+                                <small>Planning, environmental, market, climate.</small>
+                            </button>
+                            <button type="button" class="report-template-btn ahg-template-card" data-report-type="suburb_overview_report" data-template-task="Generate a Suburb Overview Report for Parramatta, NSW. Include executive summary, demographics, infrastructure, development potential, property market, rental market, risks, constraints, and forecast outlook.">
+                                <i class="fas fa-city"></i>
+                                <strong>Suburb Overview</strong>
+                                <small>Demographics, market, rental, forecast.</small>
+                            </button>
+                            <button type="button" class="report-template-btn ahg-template-card" data-report-type="regional_market_analysis" data-template-task="Generate a Regional Market Analysis for Western Sydney. Include market snapshot, pricing and volume trends, demand drivers, supply pipeline, opportunity areas, and risks.">
+                                <i class="fas fa-chart-line"></i>
+                                <strong>Regional Market</strong>
+                                <small>Regional trends, demand, supply.</small>
+                            </button>
+                            <button type="button" class="report-template-btn ahg-template-card" data-report-type="portfolio_performance_report" data-template-task="Generate a Portfolio Performance Report for Q2 2026. Include performance snapshot, income returns, capital growth, risk metrics, asset contributors, and recommended actions.">
+                                <i class="fas fa-chart-pie"></i>
+                                <strong>Portfolio Performance</strong>
+                                <small>Returns, risk, contributors.</small>
+                            </button>
+                        </div>
+                    </div>
+                </details>
+
+                <!-- Advanced settings accordion -->
+                <details class="ahg-accordion">
+                    <summary>
+                        <span><i class="fas fa-sliders"></i> Advanced settings</span>
+                        <small>Scraping, query domains, MCP</small>
+                    </summary>
+                    <div class="ahg-accordion-body">
+                        <div class="ahg-form-grid">
+                            <div class="ahg-field">
+                                <label for="maxSearchResults">Websites scraped per query</label>
+                                <input type="number" id="maxSearchResults" name="max_search_results" min="1" max="20" value="5">
+                                <small>Default 5. Free-tier search may benefit from a lower number.</small>
+                            </div>
+                            <div class="ahg-field">
+                                <label for="queryDomains">Query domains (optional)</label>
+                                <input type="text" id="queryDomains" name="query_domains"
+                                       placeholder="domain.com, another.com"
+                                       autocomplete="on">
+                                <small>Comma-separated. Limits the search to specific domains.</small>
+                            </div>
+                        </div>
+
+                        <div class="ahg-mcp">
+                            <label class="ahg-checkbox-row">
+                                <input type="checkbox" id="mcpEnabled" name="mcp_enabled">
+                                <span>Enable MCP (Model Context Protocol)</span>
+                                <button type="button" id="mcpInfoBtn" class="ahg-icon-btn small" title="Learn about MCP">
+                                    <i class="fas fa-info-circle"></i>
+                                </button>
+                            </label>
+                            <small>Connect external tools and data sources (GitHub, Tavily, filesystem, etc.).</small>
+
+                            <div id="mcpConfigSection" style="display: none;">
+                                <div class="ahg-mcp-presets">
+                                    <span class="ahg-mcp-label">Quick presets</span>
+                                    <button type="button" class="ahg-chip preset-btn" data-preset="github">
+                                        <i class="fab fa-github"></i> GitHub
+                                    </button>
+                                    <button type="button" class="ahg-chip preset-btn" data-preset="tavily">
+                                        <i class="fas fa-search"></i> Tavily
+                                    </button>
+                                    <button type="button" class="ahg-chip preset-btn" data-preset="filesystem">
+                                        <i class="fas fa-folder"></i> Local files
+                                    </button>
+                                </div>
+                                <div class="ahg-field">
+                                    <label for="mcpConfig">MCP servers configuration (JSON array)</label>
+                                    <textarea id="mcpConfig" name="mcp_config" class="ahg-textarea" rows="8"
+                                              placeholder="Paste MCP servers config as JSON…">[]</textarea>
+                                    <div class="ahg-mcp-status">
+                                        <span id="mcpConfigStatus" class="ahg-mcp-status-text">Valid JSON ✓</span>
+                                        <button type="button" id="mcpFormatBtn" class="ahg-chip small">
+                                            <i class="fas fa-code"></i> Format JSON
+                                        </button>
+                                    </div>
+                                    <small>
+                                        Each server needs <code>name</code>, <code>command</code>, <code>args</code> and optional <code>env</code>.
+                                        <a href="#" id="mcpExampleLink">See example →</a>
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+
+                <div class="ahg-submit-row">
+                    <button type="submit" id="submitButton" class="ahg-cta ahg-cta-large">
+                        <i class="fas fa-rocket"></i> Begin Research
+                    </button>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <!-- Research Progress -->
+    <section class="ahg-section ahg-output">
+        <div class="ahg-container">
+            <h2 class="ahg-section-h2">
+                <span id="modernSpinner" class="modern-spinner"></span>
+                Research Progress
+                <button type="button" id="expandOutputBtn" class="ahg-icon-btn small" title="Expand">
+                    <i class="fas fa-expand-alt"></i>
+                </button>
+            </h2>
+            <p class="ahg-section-sub">Watch the AI gather information and analyse your topic in real time.</p>
+            <div class="research-output-container" id="output"></div>
+        </div>
+    </section>
+
+    <!-- Final Report -->
+    <section class="ahg-section">
+        <div class="ahg-container">
+            <h2 class="ahg-section-h2">
+                <i class="fas fa-file-lines ahg-accent"></i>
+                Research Report
+                <button type="button" id="copyToClipboardTop" class="ahg-icon-btn small" title="Copy" style="display: none;">
+                    <i class="fas fa-copy"></i>
+                </button>
+                <button type="button" id="expandReportBtn" class="ahg-icon-btn small" title="Expand">
+                    <i class="fas fa-expand-alt"></i>
+                </button>
+            </h2>
+
+            <div class="ahg-json-row" id="jsonButtonContainer" style="display: none; text-align: right; margin-bottom: 10px;">
+                <a id="downloadLinkJsonTop" href="#" class="ahg-action-btn disabled" target="_blank" rel="noopener noreferrer">
+                    <i class="fas fa-file-code"></i> JSON
+                </a>
+            </div>
+
+            <div class="report-actions" style="display: none;">
+                <a id="downloadLinkTop" href="#" class="ahg-action-btn disabled" target="_blank" rel="noopener noreferrer">
+                    <i class="fas fa-file-pdf"></i> PDF
+                </a>
+                <a id="downloadLinkWordTop" href="#" class="ahg-action-btn disabled" target="_blank" rel="noopener noreferrer">
+                    <i class="fas fa-file-word"></i> Word
+                </a>
+                <a id="downloadLinkMdTop" href="#" class="ahg-action-btn disabled" target="_blank" rel="noopener noreferrer">
+                    <i class="fas fa-file-lines"></i> Markdown
+                </a>
+            </div>
+
+            <div id="reportContainer" class="ahg-report-container"></div>
+            <div id="reportActions" style="display: none;">
+                <div class="ahg-alert" id="status"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Selected images (image generation result) -->
+    <div id="selectedImagesContainer" style="display: none;"></div>
+
+    <!-- Chat about the report -->
+    <section class="ahg-section" id="chatContainer" style="display: none;">
+        <div class="ahg-container">
+            <h2 class="ahg-section-h2">
+                <i class="fas fa-comments ahg-accent"></i>
+                Chat with AI about this research
+                <button type="button" id="expandChatBtn" class="ahg-icon-btn small" title="Expand">
+                    <i class="fas fa-expand-alt"></i>
+                </button>
+            </h2>
+            <p class="ahg-section-sub">Ask follow-up questions about the report.</p>
+            <div id="chatMessages" class="ahg-chat-messages"></div>
+            <div class="ahg-chat-input-row">
+                <textarea id="chatInput" placeholder="Ask a question about this research…" rows="2"></textarea>
+                <button type="button" id="voiceInputBtn" class="ahg-icon-btn" title="Use voice input">
+                    <i class="fas fa-microphone"></i>
+                </button>
+                <button type="button" id="sendChatBtn" class="ahg-cta small">
+                    <i class="fas fa-paper-plane"></i> Send
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Library / history shortcut -->
+    <section class="ahg-section">
+        <div class="ahg-container ahg-library">
+            <h2 class="ahg-section-h2">
+                <i class="fas fa-folder-open ahg-accent"></i>
+                My Report Library
+            </h2>
+            <p>Recent generated reports are saved locally after completion.</p>
+            <button type="button" id="openReportHistoryBtn" class="ahg-cta-ghost">
+                View saved history <i class="fas fa-arrow-right"></i>
+            </button>
+        </div>
+    </section>
+
+    <!-- Sticky Downloads Bar -->
+    <div class="sticky-downloads-bar" id="stickyDownloadsBar" style="display: none;">
+        <div class="ahg-sticky-inner">
+            <a id="copyToClipboard" class="ahg-action-btn disabled">
+                <i class="fas fa-copy"></i> Copy (Markdown)
+            </a>
+            <a id="downloadLinkMd" href="#" class="ahg-action-btn disabled" target="_blank" rel="noopener noreferrer">
+                <i class="fas fa-file-lines"></i> Markdown
+            </a>
+            <a id="downloadLink" href="#" class="ahg-action-btn disabled" target="_blank" rel="noopener noreferrer">
+                <i class="fas fa-file-pdf"></i> PDF
+            </a>
+            <a id="downloadLinkWord" href="#" class="ahg-action-btn disabled" target="_blank" rel="noopener noreferrer">
+                <i class="fas fa-file-word"></i> Word
+            </a>
+            <a id="downloadLinkJson" href="#" class="ahg-action-btn disabled" target="_blank" rel="noopener noreferrer">
+                <i class="fas fa-file-code"></i> Log (JSON)
+            </a>
+        </div>
+    </div>
+
+    <!-- History Panel (slide-in from right) -->
+    <aside class="history-panel" id="historyPanel" aria-hidden="true">
+        <div class="history-panel-header">
+            <h3><i class="fas fa-history"></i> Research History</h3>
+            <div class="history-panel-actions">
+                <button type="button" id="historyPanelToggle" class="history-action-btn" title="Close panel">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+        <div class="history-panel-search">
+            <input type="text" id="historySearch" placeholder="Search research history…">
+            <button type="button" id="historySearchBtn" class="history-action-btn" title="Search">
+                <i class="fas fa-search"></i>
+            </button>
+        </div>
+        <div class="history-panel-filters">
+            <select id="historySortOrder">
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+            </select>
+            <button type="button" id="historyClearBtn" class="history-action-btn" title="Clear all history">
+                <i class="fas fa-trash-alt"></i>
+            </button>
+        </div>
+        <div class="history-panel-entries" id="historyEntries">
+            <!-- Entries will be populated dynamically -->
+        </div>
+    </aside>
+
+    <footer class="ahg-footer">
+        <p>
+            <a target="_blank" href="https://gptr.dev">Homepage</a> |
+            <a target="_blank" href="https://github.com/assafelovic/gpt-researcher">GitHub</a> |
+            <a target="_blank" href="https://discord.gg/spBgZmm3Xe">Discord</a>
+        </p>
+        <p>AI HOME GROUP &copy; 2026</p>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/showdown/1.9.1/showdown.min.js"></script>
+    <script src="/site/scripts.js?v=ai-home-20260517-restructure-2"></script>
+    <script>
+        // Hero CTA scrolls to form & focuses the textarea
+        document.getElementById('heroCta').addEventListener('click', () => {
+            document.getElementById('form').scrollIntoView({behavior: 'smooth', block: 'start'});
+            setTimeout(() => document.getElementById('task').focus(), 700);
+        });
+
+        // Auto-resize the task textarea
+        const taskTextarea = document.getElementById('task');
+        if (taskTextarea) {
+            taskTextarea.setAttribute('style', 'height: 90px; overflow-y: hidden;');
+            const resize = () => {
+                taskTextarea.style.height = 'auto';
+                taskTextarea.style.height = taskTextarea.scrollHeight + 'px';
+            };
+            taskTextarea.addEventListener('input', resize);
+            taskTextarea.addEventListener('focus', resize);
+        }
+
+        // Unregister any stale service workers (the app used to have a PWA SW)
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations()
+                .then(rs => rs.forEach(r => r.unregister()))
+                .catch(() => {});
+        }
+    </script>
+</body>
+
+</html>
